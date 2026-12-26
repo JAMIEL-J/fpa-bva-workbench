@@ -60,6 +60,7 @@ def test_run_renders_checks_and_all_tabs(client):
         "/run",
         data=data,
         content_type="multipart/form-data",
+        follow_redirects=True,
     )
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
@@ -71,7 +72,7 @@ def test_run_renders_checks_and_all_tabs(client):
 
 def test_load_sample_shows_checks_passed(client):
     token = _csrf(client)
-    resp = client.post("/load-sample", data={"csrf_token": token})
+    resp = client.post("/load-sample", data={"csrf_token": token}, follow_redirects=True)
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     assert "Checks passed" in body
@@ -85,6 +86,7 @@ def test_download_review_returns_valid_xlsx(client):
         "/run",
         data=_sample_upload_data(csrf_token=token),
         content_type="multipart/form-data",
+        follow_redirects=True,
     )
     assert run_resp.status_code == 200
 
@@ -102,6 +104,7 @@ def test_download_owners_returns_valid_zip_only_current_run(client, tmp_path):
         "/run",
         data=_sample_upload_data(csrf_token=token),
         content_type="multipart/form-data",
+        follow_redirects=True,
     )
     assert run_resp.status_code == 200
 
@@ -183,7 +186,7 @@ def test_dropzone_non_canonical_files_require_confirmation(client):
         "fy_start": "4",
         "csv_files": files,
     }
-    resp = client.post("/run", data=data, content_type="multipart/form-data")
+    resp = client.post("/run", data=data, content_type="multipart/form-data", follow_redirects=True)
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     assert "Confirm" in body
@@ -195,7 +198,7 @@ def test_dropzone_non_canonical_files_require_confirmation(client):
 def test_follow_ups_persist_across_periods_and_survive_reset(client, tmp_path):
     token = _csrf(client)
     # 1. Run June
-    resp = client.post("/run", data=_sample_upload_data(period="2026-06", csrf_token=token), content_type="multipart/form-data")
+    resp = client.post("/run", data=_sample_upload_data(period="2026-06", csrf_token=token), content_type="multipart/form-data", follow_redirects=True)
     assert resp.status_code == 200
 
     # 2. Fill HR.xlsx with accepted timing follow-up and re-run June
@@ -226,6 +229,7 @@ def test_follow_ups_persist_across_periods_and_survive_reset(client, tmp_path):
             "answers": (buf, "HR.xlsx"),
         },
         content_type="multipart/form-data",
+        follow_redirects=True,
     )
     assert resp.status_code == 200
     assert "June web follow-up" in resp.get_data(as_text=True)
@@ -254,6 +258,7 @@ def test_follow_ups_persist_across_periods_and_survive_reset(client, tmp_path):
             "trial_balance": (io.BytesIO(july_tb), "trial_balance.csv"),
         },
         content_type="multipart/form-data",
+        follow_redirects=True,
     )
     assert resp_jul.status_code == 200
     assert "June web follow-up" in resp_jul.get_data(as_text=True)
@@ -283,7 +288,7 @@ def test_web_valid_control_totals_pass_and_persist(client):
         "owners": (io.BytesIO((SAMPLE_DIR / "owners.csv").read_bytes()), "owners.csv"),
         "trial_balance": (io.BytesIO((SAMPLE_DIR / "trial_balance.csv").read_bytes()), "trial_balance.csv"),
     }
-    resp = client.post("/run", data=data, content_type="multipart/form-data")
+    resp = client.post("/run", data=data, content_type="multipart/form-data", follow_redirects=True)
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     assert "Checks passed" in body
@@ -306,9 +311,40 @@ def test_web_wrong_control_total_shows_draft_with_both_numbers(client):
         "owners": (io.BytesIO((SAMPLE_DIR / "owners.csv").read_bytes()), "owners.csv"),
         "trial_balance": (io.BytesIO((SAMPLE_DIR / "trial_balance.csv").read_bytes()), "trial_balance.csv"),
     }
-    resp = client.post("/run", data=data, content_type="multipart/form-data")
+    resp = client.post("/run", data=data, content_type="multipart/form-data", follow_redirects=True)
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     assert "DRAFT" in body
     assert "9999999" in body
     assert "8190000" in body
+
+
+def test_web_reset_then_rerun_keeps_open_items(client, tmp_path):
+    token = _csrf(client)
+    data = _sample_upload_data(period="2026-06", csrf_token=token)
+    data["budget_total"] = "8190000"
+    assert client.post("/run", data=data, content_type="multipart/form-data", follow_redirects=True).status_code == 200
+
+    hr_path = tmp_path / "work" / "2026-06" / "outputs" / "owners" / "HR.xlsx"
+    wb = load_workbook(hr_path)
+    ws = wb.active
+    head = [c.value for c in ws[1]]
+    for k, v in {"reason": "r", "nature": "timing", "expected_month": "2026-07", "action": "Keep across reset rerun", "accepted": "yes"}.items():
+        ws.cell(2, head.index(k) + 1, v)
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    r_ans = client.post(
+        "/run",
+        data={"csrf_token": token, "period": "2026-06", "amount": "10000", "percent": "10", "fy_start": "4", "budget_total": "8190000", "answers": (buf, "HR.xlsx")},
+        content_type="multipart/form-data",
+        follow_redirects=True,
+    )
+    assert r_ans.status_code == 200
+    assert "Keep across reset rerun" in r_ans.get_data(as_text=True)
+
+    # Reset June, then rerun June with NO answer files -> item MUST survive!
+    assert client.post("/reset", data={"csrf_token": token, "period": "2026-06"}).status_code == 200
+    r_rerun = client.post("/run", data=_sample_upload_data(period="2026-06", csrf_token=token), content_type="multipart/form-data", follow_redirects=True)
+    assert r_rerun.status_code == 200
+    assert "Keep across reset rerun" in r_rerun.get_data(as_text=True)

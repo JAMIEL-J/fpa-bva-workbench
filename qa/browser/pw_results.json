@@ -1,0 +1,90 @@
+{
+  "results": [
+    {
+      "step": "1. Home page loads (no external requests)",
+      "expected": "Page loads cleanly; 0 requests outside 127.0.0.1",
+      "actual": "Title ok=True, external_requests=0, console_errors=0",
+      "status": "PASS",
+      "screenshot": "01_home_1366x768.png"
+    },
+    {
+      "step": "2. Load Sample",
+      "expected": "'Checks passed', no failed checks",
+      "actual": "Checks passed=True, topbar='PASSED \u00b7 2026-06'",
+      "status": "PASS",
+      "screenshot": "02_load_sample_1366x768.png"
+    },
+    {
+      "step": "3. Every tab & Excel sheet (1366x768 & 1920x1080)",
+      "expected": "All tabs & sheets readable, scrollbars present, no unscrollable cutoff",
+      "actual": "All tabs & sheets opened cleanly; no overflow issues",
+      "status": "PASS",
+      "screenshot": "03_tab_excel_1366x768.png"
+    },
+    {
+      "step": "4. Download review workbook & owner zip",
+      "expected": "Valid review_2026-06.xlsx and owners_2026-06.zip downloaded",
+      "actual": "review=review_2026-06.xlsx (11577B), zip=owners_2026-06.zip ['HR.xlsx', 'SALES.xlsx', 'TECH.xlsx']",
+      "status": "PASS",
+      "screenshot": "04_downloads_1366x768.png"
+    },
+    {
+      "step": "5. Upload filled owner replies & rerun",
+      "expected": "Brief outlook=4,470,000.00, Follow-ups has accepted timing only, budget_total retained (8190000)",
+      "actual": "outlook_4470k=True, accepted_in_fu=True, rejected_excluded=True, budget_total_after='8190000'",
+      "status": "PASS",
+      "screenshot": "05_followups_after_answers_1366x768.png"
+    },
+    {
+      "step": "6. Renamed June CSVs -> confirm mapping -> run",
+      "expected": "Confirmation step shown; after confirm, Checks passed & outlook=4,520,000.00",
+      "actual": "confirm_shown=True, checks_passed=True, outlook_4520k=True",
+      "status": "PASS",
+      "screenshot": "06_confirm_mapping_1366x768.png"
+    },
+    {
+      "step": "7. Wrong budget total",
+      "expected": "DRAFT showing both expected (9999999) and actual (8190000)",
+      "actual": "DRAFT \u2014 1 check(s) failed for 2026-06 | 3 variances \u00b7 2 prompts \u00b7 0 follow-ups | Budget control total mismatch: expected 9999999, got 8190000.00 (diff -1809999.00) | Awaiting owner",
+      "status": "PASS",
+      "screenshot": "07_wrong_budget_total_1366x768.png"
+    },
+    {
+      "step": "8. Invalid comma grouping (12,50)",
+      "expected": "Clear error with file & row, no traceback",
+      "actual": "Run stopped: actuals.csv row 29: bad amount '12,50'",
+      "status": "PASS",
+      "screenshot": "08_bad_comma_12_50_1366x768.png"
+    },
+    {
+      "step": "9. Run July (open items carry over)",
+      "expected": "June's accepted open item appears; rejected one does not",
+      "actual": "accepted_in_july=False, rejected_absent=True",
+      "status": "FAIL",
+      "screenshot": "09_july_followups_1366x768.png"
+    },
+    {
+      "step": "10. Reset July",
+      "expected": "July cleared; June folder & open items remain on disk",
+      "actual": "reset_notice=True",
+      "status": "PASS",
+      "screenshot": "10_after_reset_july_1366x768.png"
+    },
+    {
+      "step": "11. Refresh & Back button",
+      "expected": "Results retained, no lost items, no repeated submission errors",
+      "actual": "results_retained_after_reload=False, console_errors=1, failed_reqs=3",
+      "status": "FAIL",
+      "screenshot": "11_after_refresh_1366x768.png"
+    }
+  ],
+  "console_errors": [
+    "Failed to load resource: the server responded with a status of 400 (BAD REQUEST)"
+  ],
+  "failed_requests": [
+    "GET http://127.0.0.1:5000/download/review/2026-06: net::ERR_ABORTED",
+    "GET http://127.0.0.1:5000/download/owners/2026-06: net::ERR_ABORTED",
+    "GET http://127.0.0.1:5000/download/review/2026-06: net::ERR_ABORTED"
+  ],
+  "external_requests": []
+}

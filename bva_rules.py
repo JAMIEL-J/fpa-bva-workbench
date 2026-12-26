@@ -267,5 +267,13 @@ def filter_follow_ups(answers, period):
     return items
 
 
+def rejected_follow_up_keys(answers, period):
+    return {
+        (period, pl_line, cost_center)
+        for (pl_line, cost_center), a in answers.items()
+        if str(a.get("accepted", "")).strip().lower() == "no"
+    }
+
+
 def missing_owners_for(flagged, answers):
     return sorted({f["cost_center"] for f in flagged if (f["pl_line"], f["cost_center"]) not in answers})

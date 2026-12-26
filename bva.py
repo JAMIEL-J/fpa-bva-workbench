@@ -21,6 +21,7 @@ from bva_rules import (
     missing_outlook_months,
     missing_owners_for,
     months,
+    rejected_follow_up_keys,
     total_by_key,
 )
 
@@ -63,7 +64,12 @@ def run(data, out, period, amt=Decimal(10000), pct=Decimal(10), fy_start=4, stat
     status = "DRAFT: checks failed" if problems else "Checks passed"
     brief = compute_brief(A, B, fc, bud, fy, elapsed, amap, kind, flagged, answers, prompts)
     pl_rows = compute_pl_rows(views, A, B, F, PY, bool(fc), kind)
-    follow_ups = update_open_items(state_dir or out_dir, period, filter_follow_ups(answers, period))
+    follow_ups = update_open_items(
+        state_dir or out_dir,
+        period,
+        filter_follow_ups(answers, period),
+        remove_keys=rejected_follow_up_keys(answers, period),
+    )
     missing_owners = missing_owners_for(flagged, answers)
 
     runlog = {

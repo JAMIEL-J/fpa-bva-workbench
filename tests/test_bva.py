@@ -342,3 +342,54 @@ def test_formula_cells_have_number_format(tmp_path):
     wb = load_workbook(o / f"review_{P}.xlsx")
     assert wb["P&L"]["F2"].number_format == "#,##0.00;(#,##0.00)"
     assert wb["Variances"]["E2"].number_format == "#,##0.00;(#,##0.00)"
+
+def test_open_items_kept_without_answers_and_removed_only_when_rejected(tmp_path):
+    d, o = tmp_path / "d", tmp_path / "o"
+    sample(d)
+    run(d, o, P)
+    (d / "answers").mkdir()
+
+    # Seed two accepted follow-ups in June: HR (Recruiting) and SALES (Sales)
+    _answer(o / "owners" / "HR.xlsx", {
+        "Recruiting": {"reason": "r1", "nature": "timing", "expected_month": "2026-07", "action": "HR keep action", "accepted": "yes"}
+    }).save(d / "answers" / "HR.xlsx")
+    _answer(o / "owners" / "SALES.xlsx", {
+        "Sales": {"reason": "r2", "nature": "timing", "expected_month": "2026-07", "action": "Sales remove action", "accepted": "yes"}
+    }).save(d / "answers" / "SALES.xlsx")
+    run(d, o, P)
+
+    # 1. Re-run with NO answer files at all -> BOTH items kept
+    for f in (d / "answers").glob("*.xlsx"):
+        f.unlink()
+    r_no_ans = run(d, o, P)
+    assert {(i["opened"], i["pl_line"], i["cost_center"], i["action"]) for i in r_no_ans["follow_ups"]} == {
+        (P, "Recruiting", "HR", "HR keep action"),
+        (P, "Sales", "SALES", "Sales remove action"),
+    }
+
+    # 2. Blank accepted on HR -> HR kept; accepted=no on SALES -> ONLY SALES removed
+    _answer(o / "owners" / "HR.xlsx", {
+        "Recruiting": {"reason": "updated", "nature": "timing", "expected_month": "2026-07", "action": "blank acc", "accepted": ""}
+    }).save(d / "answers" / "HR.xlsx")
+    _answer(o / "owners" / "SALES.xlsx", {
+        "Sales": {"reason": "rejected", "nature": "timing", "expected_month": "2026-07", "action": "Sales remove action", "accepted": "no"}
+    }).save(d / "answers" / "SALES.xlsx")
+    r_rej = run(d, o, P)
+    assert {(i["opened"], i["pl_line"], i["cost_center"], i["action"]) for i in r_rej["follow_ups"]} == {
+        (P, "Recruiting", "HR", "HR keep action"),
+    }
+
+    # 3. July run without answers still shows June's HR item
+    p2 = "2026-07"
+    with (d / "actuals.csv").open("a", newline="") as f:
+        csv.writer(f).writerows([[p2, "4000", "SALES", "", 500000]])
+    with (d / "budget.csv").open("a", newline="") as f:
+        csv.writer(f).writerows([[p2, "4000", "SALES", 500000]])
+    with (d / "trial_balance.csv").open("a", newline="") as f:
+        csv.writer(f).writerows([[p2, "4000", 500000]])
+    for f in (d / "answers").glob("*.xlsx"):
+        f.unlink()
+    r_jul = run(d, o, p2)
+    assert {(i["opened"], i["pl_line"], i["cost_center"], i["action"]) for i in r_jul["follow_ups"]} == {
+        (P, "Recruiting", "HR", "HR keep action"),
+    }

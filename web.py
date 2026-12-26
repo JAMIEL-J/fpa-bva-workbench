@@ -16,7 +16,7 @@ import threading
 import webbrowser
 import zipfile
 
-from flask import Flask, abort, render_template, request, send_file, session
+from flask import Flask, abort, redirect, render_template, request, send_file, session, url_for
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 from werkzeug.utils import secure_filename
@@ -407,12 +407,10 @@ def create_app(work_dir=None):
             "form": dict(form),
             "result": result,
             "excel_sheets": excel_sheets,
+            "notice": notice,
         }
         app.config["LAST_PERIOD"] = period
-        return render_template(
-            "index.html",
-            **_base_context(form=form, result=result, excel_sheets=excel_sheets, notice=notice),
-        )
+        return redirect(url_for("index"))
 
     @app.get("/")
     def index():
@@ -425,6 +423,7 @@ def create_app(work_dir=None):
                     form=state.get("form"),
                     result=state.get("result"),
                     excel_sheets=state.get("excel_sheets"),
+                    notice=state.pop("notice", None),
                 ),
             )
         return render_template("index.html", **_base_context())

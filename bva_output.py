@@ -80,14 +80,23 @@ def write_owner_files(out_dir, period, flagged):
     return sorted(written)
 
 
-def update_open_items(out_dir, period, new_items):
+def update_open_items(out_dir, period, new_items, remove_keys=()):
     # ponytail: single flat CSV for open follow-ups; migrate to SQLite if concurrent users ever appear.
     state = Path(out_dir) / "open_items.csv"
-    items = []
+    items_by_key = {}
     if state.exists():
         with state.open(encoding="utf-8-sig", newline="") as fh:
-            items = [i for i in csv.DictReader(fh) if i.get("opened") != period]
-    items.extend(new_items)
+            for row in csv.DictReader(fh):
+                k = (row.get("opened", ""), row.get("pl_line", ""), row.get("cost_center", ""))
+                items_by_key[k] = row
+
+    for k in remove_keys:
+        items_by_key.pop(k, None)
+    for item in new_items:
+        k = (item["opened"], item["pl_line"], item["cost_center"])
+        items_by_key[k] = item
+
+    items = list(items_by_key.values())
     with state.open("w", encoding="utf-8", newline="") as fh:
         w = csv.DictWriter(fh, FOLLOW_UP_COLS)
         w.writeheader()
