@@ -9,28 +9,38 @@ from decimal import Decimal
 from pathlib import Path
 from openpyxl import Workbook
 from openpyxl.styles import Font
+from openpyxl.utils import get_column_letter
 from bva_load import ASK
 
 FOLLOW_UP_COLS = ["opened", "pl_line", "cost_center", "expected_month", "action"]
+FONT_HEADER = Font(name="Arial", bold=True)
+FONT_BODY = Font(name="Arial", bold=False)
+MONEY_FMT = "#,##0.00;(#,##0.00)"
 
 
 def put(ws, row):
-    ws.append([float(v) if isinstance(v, Decimal) else v for v in row])
-    for c, v in zip(ws[ws.max_row], row):
-        c.font = Font(name="Arial", bold=ws.max_row == 1)
+    r = ws._current_row + 1
+    ws._current_row = r
+    font = FONT_HEADER if r == 1 else FONT_BODY
+    is_formula_sheet = ws.title in ("P&L", "Variances")
+    for col_idx, v in enumerate(row, 1):
+        val = float(v) if isinstance(v, Decimal) else v
+        c = ws.cell(row=r, column=col_idx, value=val)
+        c.font = font
         if isinstance(v, Decimal):
-            c.number_format = "#,##0.00;(#,##0.00)"
-        if isinstance(v, str) and not (
-            v.startswith("=") and c.column_letter in "EFG" and ws.title in ("P&L", "Variances")
-        ):
-            c.data_type = "s"
-            c.quotePrefix = v[:1] in "=+-@"  # block formula injection
+            c.number_format = MONEY_FMT
+        elif isinstance(v, str):
+            if is_formula_sheet and v.startswith("=") and col_idx in (5, 6, 7):
+                c.number_format = MONEY_FMT
+            else:
+                c.data_type = "s"
+                c.quotePrefix = v[:1] in "=+-@"  # block formula injection
 
 
 def widths(wb):
     for ws in wb:
-        for col in ws.columns:
-            ws.column_dimensions[col[0].column_letter].width = 18
+        for col_idx in range(1, ws.max_column + 1):
+            ws.column_dimensions[get_column_letter(col_idx)].width = 18
 
 
 def owner_filenames(flagged):

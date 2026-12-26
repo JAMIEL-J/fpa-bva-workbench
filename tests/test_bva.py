@@ -39,7 +39,8 @@ def test_variances_and_prompts(tmp_path):
         w = csv.writer(f)
         for m in rem:
             w.writerows([[m, "4000", "SALES", 500000], [m, "5000", "TECH", 80000], [m, "6000", "TECH", 20000], [m, "6100", "HR", 30000]])
-    r = run(d, tmp_path / "o", P)
+    bud_sum = Decimal(13 * (500000 + 80000 + 20000 + 30000))
+    r = run(d, tmp_path / "o", P, budget_total=bud_sum)
     assert not r["problems"]
     got = {f["pl_line"]: f["effect"] for f in r["flagged"]}
     assert got == {"Sales": 60000, "Hosting": 80000, "Recruiting": -60000}
@@ -266,3 +267,78 @@ def test_outlook_blocks_when_budgeted_line_missing_future_month(tmp_path):
     assert any("outlook" in p.lower() for p in r["problems"])
     assert r["status"].startswith("DRAFT")
     assert r["brief"]["outlook"] is None
+
+@pytest.mark.parametrize("bad", ["12,50", "1,5", "1.200,00"])
+def test_money_rejects_invalid_comma_grouping(tmp_path, bad):
+    d, o = tmp_path / "d", tmp_path / "o"
+    sample(d)
+    with (d / "actuals.csv").open("a", newline="") as f:
+        f.write(f'2026-06,6000,TECH,x,"{bad}"\n')
+    with pytest.raises(SystemExit) as exc:
+        run(d, o, P)
+    msg = str(exc.value)
+    assert "actuals.csv" in msg and "row" in msg.lower()
+
+def test_money_accepts_valid_western_and_indian_grouping(tmp_path):
+    from bva_load import money
+    assert money("1,200.00", "t row 2") == Decimal("1200.00")
+    assert money("5,60,000.00", "t row 2") == Decimal("560000.00")
+    assert money("-1,23,456.78", "t row 2") == Decimal("-123456.78")
+    assert money("1200.00", "t row 2") == Decimal("1200.00")
+
+def test_put_uses_current_row_and_cell_without_max_row():
+    import inspect
+    import bva_output
+    src = inspect.getsource(bva_output.put)
+    assert "_current_row" in src
+    assert ".cell(" in src
+    assert "max_row" not in src
+    assert "ws[" not in src
+
+def test_control_totals_required_and_duplicate_rows_warn(tmp_path):
+    d, o = tmp_path / "d", tmp_path / "o"
+    sample(d)
+    # Add remaining FY budget months so outlook is complete
+    rem = [f"2026-{m:02d}" for m in range(7, 13)] + [f"2027-{m:02d}" for m in range(1, 4)]
+    with (d / "budget.csv").open("a", newline="") as f:
+        w = csv.writer(f)
+        for m in rem:
+            w.writerows([[m, "4000", "SALES", 500000], [m, "5000", "TECH", 80000], [m, "6000", "TECH", 20000], [m, "6100", "HR", 30000]])
+
+    # 1. Missing budget control total -> DRAFT
+    r_miss = run(d, o, P)
+    assert r_miss["status"].startswith("DRAFT")
+    assert any("budget control total" in p.lower() for p in r_miss["problems"])
+
+    # 2. Mismatched budget control total -> DRAFT
+    bud_sum = Decimal(13 * (500000 + 80000 + 20000 + 30000))
+    r_bad = run(d, o, P, budget_total=bud_sum + 1)
+    assert r_bad["status"].startswith("DRAFT")
+    assert any("budget control total" in p.lower() for p in r_bad["problems"])
+
+    # 3. Matching budget control total -> passes
+    r_ok = run(d, o, P, budget_total=bud_sum)
+    assert not r_ok["problems"]
+
+    # 4. Forecast loaded without forecast control total -> DRAFT
+    fc = [[m, "4000", "SALES", 500000] for m in rem] + [[m, "5000", "TECH", 80000] for m in rem] + [[m, "6000", "TECH", 20000] for m in rem] + [[m, "6100", "HR", 30000] for m in rem]
+    write(d, "forecast", ["period", "account", "cost_center", "amount"], fc)
+    r_fc_miss = run(d, o, P, budget_total=bud_sum)
+    assert r_fc_miss["status"].startswith("DRAFT")
+    assert any("forecast control total" in p.lower() for p in r_fc_miss["problems"])
+
+    # 5. Identical duplicate row in budget warns (does NOT reject) when control total matches
+    with (d / "budget.csv").open("a", newline="") as f:
+        csv.writer(f).writerow(["2026-06", "4000", "SALES", 500000])
+    fc_sum = Decimal(9 * (500000 + 80000 + 20000 + 30000))
+    r_dup = run(d, o, P, budget_total=bud_sum + 500000, forecast_total=fc_sum)
+    assert not r_dup["problems"]
+    assert any("duplicate" in w.lower() for w in r_dup["warnings"])
+
+def test_formula_cells_have_number_format(tmp_path):
+    d, o = tmp_path / "d", tmp_path / "o"
+    sample(d)
+    run(d, o, P)
+    wb = load_workbook(o / f"review_{P}.xlsx")
+    assert wb["P&L"]["F2"].number_format == "#,##0.00;(#,##0.00)"
+    assert wb["Variances"]["E2"].number_format == "#,##0.00;(#,##0.00)"

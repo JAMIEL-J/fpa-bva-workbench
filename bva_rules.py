@@ -1,10 +1,42 @@
 #!/usr/bin/env python3
 """Business rules and calculations for local variance review."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from decimal import Decimal
 from bva_load import D0, money
 
 ORDER = {"revenue": 0, "cogs": 1, "opex": 2}
+
+
+def check_control_totals(bud, fc, budget_total, forecast_total):
+    problems = []
+    bud_sum = sum((r["amount"] for r in bud), D0)
+    if budget_total is None:
+        problems.append("Missing budget control total")
+    elif bud_sum != budget_total:
+        problems.append(
+            f"Budget control total mismatch: expected {budget_total}, got {bud_sum} (diff {bud_sum - budget_total})"
+        )
+    if fc:
+        fc_sum = sum((r["amount"] for r in fc), D0)
+        if forecast_total is None:
+            problems.append("Missing forecast control total")
+        elif fc_sum != forecast_total:
+            problems.append(
+                f"Forecast control total mismatch: expected {forecast_total}, got {fc_sum} (diff {fc_sum - forecast_total})"
+            )
+    return problems
+
+
+def duplicate_warnings(name, rows):
+    counts = Counter(
+        (r.get("period", ""), r.get("account", ""), r.get("cost_center", ""), r.get("vendor", ""), r.get("amount"))
+        for r in rows
+    )
+    return [
+        f"Duplicate row in {name}: {k[0]} {k[1]} {k[2]} {k[4]} appears {n} times"
+        for k, n in sorted(counts.items())
+        if n > 1
+    ]
 
 
 def months(period, back):

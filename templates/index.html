@@ -49,6 +49,14 @@
           <label for="fy_start">FY Start Month</label>
           <input type="number" id="fy_start" name="fy_start" min="1" max="12" value="{{ form.fy_start }}" style="width:60px;" required>
         </div>
+        <div class="field-inline">
+          <label for="budget_total">Budget Total</label>
+          <input type="text" id="budget_total" name="budget_total" value="{{ form.budget_total }}" placeholder="Required" style="width:110px;" required>
+        </div>
+        <div class="field-inline">
+          <label for="forecast_total">Forecast Total</label>
+          <input type="text" id="forecast_total" name="forecast_total" value="{{ form.forecast_total }}" placeholder="If forecast loaded" style="width:120px;">
+        </div>
       </div>
 
       <div class="upload-grid">
@@ -171,6 +179,16 @@
               {% endfor %}
             </tbody>
           </table>
+        </div>
+        <div class="toolbar-row" style="margin-top:10px; border-bottom:0; padding-bottom:0;">
+          <div class="field-inline">
+            <label for="confirm_budget_total">Budget Total</label>
+            <input type="text" id="confirm_budget_total" name="budget_total" value="{{ form.budget_total }}" placeholder="Required" style="width:115px;" required>
+          </div>
+          <div class="field-inline">
+            <label for="confirm_forecast_total">Forecast Total</label>
+            <input type="text" id="confirm_forecast_total" name="forecast_total" value="{{ form.forecast_total }}" placeholder="If forecast loaded" style="width:125px;">
+          </div>
         </div>
         <div style="margin-top:10px;">
           <button type="submit" class="btn btn-primary btn-sm">Confirm &amp; Run Review</button>
@@ -527,6 +545,8 @@
           <input type="hidden" name="amount" value="{{ form.amount }}">
           <input type="hidden" name="percent" value="{{ form.percent }}">
           <input type="hidden" name="fy_start" value="{{ form.fy_start }}">
+          <input type="hidden" name="budget_total" value="{{ form.budget_total }}">
+          <input type="hidden" name="forecast_total" value="{{ form.forecast_total }}">
           <input type="file" name="answers" accept=".xlsx" multiple required>
           <button type="submit" class="btn btn-primary btn-sm">Upload &amp; Re-run Review</button>
         </form>

@@ -250,3 +250,60 @@ def test_follow_ups_persist_across_periods_and_survive_reset(client, tmp_path):
     jul_wb = load_workbook(tmp_path / "work" / "2026-07" / "outputs" / "review_2026-07.xlsx")
     fu_rows = list(jul_wb["Follow-ups"].iter_rows(min_row=2, values_only=True))
     assert any(r[4] == "June web follow-up" for r in fu_rows)
+
+
+def _full_year_budget_bytes():
+    rem = [f"2026-{m:02d}" for m in range(7, 13)] + [f"2027-{m:02d}" for m in range(1, 4)]
+    extra = "".join(
+        f"{m},4000,SALES,500000\n{m},5000,TECH,80000\n{m},6000,TECH,20000\n{m},6100,HR,30000\n"
+        for m in rem
+    ).encode()
+    return (SAMPLE_DIR / "budget.csv").read_bytes() + extra
+
+
+def test_web_valid_control_totals_pass_and_persist(client):
+    token = _csrf(client)
+    bud_bytes = _full_year_budget_bytes()
+    bud_total = str(13 * (500000 + 80000 + 20000 + 30000))  # 8190000
+    data = {
+        "csrf_token": token,
+        "period": "2026-06",
+        "amount": "10000",
+        "percent": "10",
+        "fy_start": "4",
+        "budget_total": bud_total,
+        "actuals": (io.BytesIO((SAMPLE_DIR / "actuals.csv").read_bytes()), "actuals.csv"),
+        "budget": (io.BytesIO(bud_bytes), "budget.csv"),
+        "mapping": (io.BytesIO((SAMPLE_DIR / "mapping.csv").read_bytes()), "mapping.csv"),
+        "owners": (io.BytesIO((SAMPLE_DIR / "owners.csv").read_bytes()), "owners.csv"),
+        "trial_balance": (io.BytesIO((SAMPLE_DIR / "trial_balance.csv").read_bytes()), "trial_balance.csv"),
+    }
+    resp = client.post("/run", data=data, content_type="multipart/form-data")
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert "Checks passed" in body
+    assert f'value="{bud_total}"' in body
+
+
+def test_web_wrong_control_total_shows_draft_with_both_numbers(client):
+    token = _csrf(client)
+    bud_bytes = _full_year_budget_bytes()
+    data = {
+        "csrf_token": token,
+        "period": "2026-06",
+        "amount": "10000",
+        "percent": "10",
+        "fy_start": "4",
+        "budget_total": "9999999",
+        "actuals": (io.BytesIO((SAMPLE_DIR / "actuals.csv").read_bytes()), "actuals.csv"),
+        "budget": (io.BytesIO(bud_bytes), "budget.csv"),
+        "mapping": (io.BytesIO((SAMPLE_DIR / "mapping.csv").read_bytes()), "mapping.csv"),
+        "owners": (io.BytesIO((SAMPLE_DIR / "owners.csv").read_bytes()), "owners.csv"),
+        "trial_balance": (io.BytesIO((SAMPLE_DIR / "trial_balance.csv").read_bytes()), "trial_balance.csv"),
+    }
+    resp = client.post("/run", data=data, content_type="multipart/form-data")
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert "DRAFT" in body
+    assert "9999999" in body
+    assert "8190000" in body

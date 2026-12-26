@@ -13,11 +13,17 @@ ASK = ["reason", "driver", "nature", "expected_month", "fy_impact", "in_forecast
 BASE_COLS = ["period", "account", "cost_center", "amount"]
 VALID_TYPES = ("revenue", "cogs", "opex")
 PERIOD_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
+MONEY_RE = re.compile(
+    r"^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d{1,2})?$"
+)
 
 
 def money(s, where):
+    text = str(s).strip()
+    if not MONEY_RE.fullmatch(text):
+        sys.exit(f"{where}: bad amount {s!r}")
     try:
-        d = Decimal(str(s).replace(",", ""))
+        d = Decimal(text.replace(",", ""))
     except InvalidOperation:
         sys.exit(f"{where}: unreadable amount {s!r}")
     if not d.is_finite() or d != d.quantize(Decimal("0.01")):

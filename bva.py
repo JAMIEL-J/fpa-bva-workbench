@@ -9,11 +9,13 @@ from pathlib import Path
 from bva_load import load_answers, load_inputs, load_mapping, load_owners
 from bva_output import update_open_items, write_owner_files, write_review_workbook, write_runlog
 from bva_rules import (
+    check_control_totals,
     check_inputs,
     compute_brief,
     compute_pl_rows,
     compute_prompts,
     compute_variances,
+    duplicate_warnings,
     filter_follow_ups,
     fiscal_year,
     missing_outlook_months,
@@ -23,11 +25,17 @@ from bva_rules import (
 )
 
 
-def run(data, out, period, amt=Decimal(10000), pct=Decimal(10), fy_start=4, state_dir=None):
+def run(data, out, period, amt=Decimal(10000), pct=Decimal(10), fy_start=4, state_dir=None, budget_total=None, forecast_total=None):
     act, bud, fc, mp, own, tb, hashes = load_inputs(data)
     amap, kind = load_mapping(mp)
     owners = load_owners(own)
     problems = check_inputs(act, bud, fc, tb, period, amap, owners)
+    problems.extend(check_control_totals(bud, fc, budget_total, forecast_total))
+    warnings = (
+        duplicate_warnings("actuals.csv", act)
+        + duplicate_warnings("budget.csv", bud)
+        + duplicate_warnings("forecast.csv", fc)
+    )
 
     fy, elapsed = fiscal_year(period, fy_start)
     missing_fy = missing_outlook_months(fc, bud, fy, elapsed)
@@ -69,6 +77,7 @@ def run(data, out, period, amt=Decimal(10000), pct=Decimal(10), fy_start=4, stat
         "budget_rows": len(bud),
         "files": hashes,
         "failed_checks": problems,
+        "warnings": warnings,
         "unmatched_answers": problems_answers,
     }
     review_file = write_review_workbook(
@@ -78,6 +87,7 @@ def run(data, out, period, amt=Decimal(10000), pct=Decimal(10), fy_start=4, stat
 
     return dict(
         problems=problems,
+        warnings=warnings,
         flagged=flagged,
         prompts=prompts,
         unmatched=problems_answers,
@@ -102,9 +112,13 @@ if __name__ == "__main__":
     ap.add_argument("--amount", type=Decimal, default=Decimal(10000))
     ap.add_argument("--percent", type=Decimal, default=Decimal(10))
     ap.add_argument("--fy-start", type=int, default=4)
+    ap.add_argument("--budget-total", type=Decimal, default=None)
+    ap.add_argument("--forecast-total", type=Decimal, default=None)
     a = ap.parse_args()
-    r = run(a.data, a.out, a.period, a.amount, a.percent, a.fy_start)
+    r = run(a.data, a.out, a.period, a.amount, a.percent, a.fy_start, budget_total=a.budget_total, forecast_total=a.forecast_total)
     print(f"{len(r['flagged'])} variances, {len(r['prompts'])} prompts")
+    for w in r["warnings"]:
+        print("WARN:", w)
     for p in r["problems"] + r["unmatched"]:
         print("CHECK:", p)
     sys.exit(1 if r["problems"] else 0)

@@ -26,11 +26,14 @@ import bva
 PERIOD_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 DEFAULT_WORK_DIR = Path(__file__).resolve().parent / "work"
 SAMPLE_DATA_DIR = Path(__file__).resolve().parent / "sample_data"
+SAMPLE_BUDGET_TOTAL = "2520000"
 DEFAULT_SETTINGS = {
     "period": "2026-06",
     "amount": "10000",
     "percent": "10",
     "fy_start": "4",
+    "budget_total": "",
+    "forecast_total": "",
 }
 
 CSV_FIELDS = [
@@ -93,6 +96,19 @@ def _parse_decimal(raw, label):
         raise ValueError(f"{label} must be a valid number (got {raw!r}).")
     if not val.is_finite() or val < 0:
         raise ValueError(f"{label} must be a non-negative number (got {raw!r}).")
+    return val
+
+
+def _parse_optional_total(raw, label):
+    text = (raw or "").strip().replace(",", "")
+    if not text:
+        return None
+    try:
+        val = Decimal(text)
+    except InvalidOperation:
+        raise ValueError(f"{label} must be a valid number (got {raw!r}).")
+    if not val.is_finite():
+        raise ValueError(f"{label} must be a finite number (got {raw!r}).")
     return val
 
 
@@ -365,10 +381,18 @@ def create_app(work_dir=None):
             notice=notice,
         )
 
-    def _execute_and_render(form, inputs_dir, outputs_dir, period, amt, pct, fy_start, notice=None):
+    def _execute_and_render(
+        form, inputs_dir, outputs_dir, period, amt, pct, fy_start,
+        budget_total=None, forecast_total=None, notice=None,
+    ):
         outputs_dir.mkdir(parents=True, exist_ok=True)
         work_root = Path(form["work_dir"]).resolve()
-        result = bva.run(inputs_dir, outputs_dir, period, amt=amt, pct=pct, fy_start=fy_start, state_dir=work_root)
+        result = bva.run(
+            inputs_dir, outputs_dir, period,
+            amt=amt, pct=pct, fy_start=fy_start,
+            state_dir=work_root,
+            budget_total=budget_total, forecast_total=forecast_total,
+        )
         result = _normalize_result(result, outputs_dir, period)
 
         rf = Path(result["review_file"])
@@ -411,6 +435,7 @@ def create_app(work_dir=None):
             return render_template("index.html", **_base_context(error="sample_data folder not found.")), 404
         form = dict(DEFAULT_SETTINGS)
         form["work_dir"] = (request.form.get("work_dir") or app.config["WORK_DIR"]).strip()
+        form["budget_total"] = SAMPLE_BUDGET_TOTAL
         try:
             work_root = _resolve_work_dir(form["work_dir"], app.config["WORK_DIR"])
             form["work_dir"] = str(work_root)
@@ -424,6 +449,7 @@ def create_app(work_dir=None):
                 amt=Decimal(DEFAULT_SETTINGS["amount"]),
                 pct=Decimal(DEFAULT_SETTINGS["percent"]),
                 fy_start=int(DEFAULT_SETTINGS["fy_start"]),
+                budget_total=Decimal(SAMPLE_BUDGET_TOTAL),
                 notice="Loaded sample_data CSVs for 2026-06 and ran the variance review.",
             )
         except (ValueError, SystemExit) as exc:
@@ -438,12 +464,16 @@ def create_app(work_dir=None):
             "amount": (request.form.get("amount") or DEFAULT_SETTINGS["amount"]).strip(),
             "percent": (request.form.get("percent") or DEFAULT_SETTINGS["percent"]).strip(),
             "fy_start": (request.form.get("fy_start") or DEFAULT_SETTINGS["fy_start"]).strip(),
+            "budget_total": (request.form.get("budget_total") or "").strip(),
+            "forecast_total": (request.form.get("forecast_total") or "").strip(),
         }
         try:
             period = _validate_period(form["period"])
             amt = _parse_decimal(form["amount"], "Amount limit")
             pct = _parse_decimal(form["percent"], "Percent limit")
             fy_start = _parse_fy_start(form["fy_start"])
+            budget_total = _parse_optional_total(form["budget_total"], "Budget total")
+            forecast_total = _parse_optional_total(form["forecast_total"], "Forecast total")
             work_root = _resolve_work_dir(form["work_dir"], app.config["WORK_DIR"])
             inputs_dir, outputs_dir = _period_dirs(work_root, period)
 
@@ -461,7 +491,10 @@ def create_app(work_dir=None):
                         notice="Please confirm which file is which before running the review.",
                     ),
                 )
-            return _execute_and_render(form, inputs_dir, outputs_dir, period, amt, pct, fy_start)
+            return _execute_and_render(
+                form, inputs_dir, outputs_dir, period, amt, pct, fy_start,
+                budget_total=budget_total, forecast_total=forecast_total,
+            )
         except (ValueError, SystemExit) as exc:
             msg = str(exc.code if isinstance(exc, SystemExit) else exc).strip()
             if not msg:
@@ -476,12 +509,16 @@ def create_app(work_dir=None):
             "amount": (request.form.get("amount") or DEFAULT_SETTINGS["amount"]).strip(),
             "percent": (request.form.get("percent") or DEFAULT_SETTINGS["percent"]).strip(),
             "fy_start": (request.form.get("fy_start") or DEFAULT_SETTINGS["fy_start"]).strip(),
+            "budget_total": (request.form.get("budget_total") or "").strip(),
+            "forecast_total": (request.form.get("forecast_total") or "").strip(),
         }
         try:
             period = _validate_period(form["period"])
             amt = _parse_decimal(form["amount"], "Amount limit")
             pct = _parse_decimal(form["percent"], "Percent limit")
             fy_start = _parse_fy_start(form["fy_start"])
+            budget_total = _parse_optional_total(form["budget_total"], "Budget total")
+            forecast_total = _parse_optional_total(form["forecast_total"], "Forecast total")
             work_root = _resolve_work_dir(form["work_dir"], app.config["WORK_DIR"])
             inputs_dir, outputs_dir = _period_dirs(work_root, period)
             staging_dir = (work_root / period / "staging").resolve()
@@ -507,7 +544,10 @@ def create_app(work_dir=None):
             if staging_dir.exists():
                 shutil.rmtree(staging_dir)
             form["work_dir"] = str(work_root)
-            return _execute_and_render(form, inputs_dir, outputs_dir, period, amt, pct, fy_start)
+            return _execute_and_render(
+                form, inputs_dir, outputs_dir, period, amt, pct, fy_start,
+                budget_total=budget_total, forecast_total=forecast_total,
+            )
         except (ValueError, SystemExit) as exc:
             msg = str(exc.code if isinstance(exc, SystemExit) else exc).strip()
             if not msg:
