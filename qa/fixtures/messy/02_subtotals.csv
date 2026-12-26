@@ -1,0 +1,7 @@
+period,account,cost_center,vendor,amount
+2026-06,4000,SALES,,560000.00
+2026-06,5000,TECH,AWS,80000.00
+2026-06,6000,TECH,Datadog,20000.00
+2026-06,6100,HR,AgencyX,90000.00
+2026-06,,TECH,Subtotal TECH,100000.00
+,,,Grand Total,750000.00

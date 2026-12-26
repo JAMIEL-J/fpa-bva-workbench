@@ -1,0 +1,5 @@
+period,account,cost_center,vendor,debit,credit
+2026-06,4000,SALES,,0.00,560000.00
+2026-06,5000,TECH,AWS,80000.00,0.00
+2026-06,6000,TECH,Datadog,20000.00,0.00
+2026-06,6100,HR,AgencyX,90000.00,0.00
