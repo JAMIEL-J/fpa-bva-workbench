@@ -268,11 +268,14 @@ def filter_follow_ups(answers, period):
 
 
 def rejected_follow_up_keys(answers, period):
-    return {
-        (period, pl_line, cost_center)
-        for (pl_line, cost_center), a in answers.items()
-        if str(a.get("accepted", "")).strip().lower() == "no"
-    }
+    keys = set()
+    for (pl_line, cost_center), a in answers.items():
+        accepted = str(a.get("accepted", "")).strip().lower()
+        nature = str(a.get("nature", "")).strip().lower()
+        action = str(a.get("action", "")).strip()
+        if accepted == "no" or (accepted == "yes" and nature != "timing" and not action):
+            keys.add((period, pl_line, cost_center))
+    return keys
 
 
 def missing_owners_for(flagged, answers):

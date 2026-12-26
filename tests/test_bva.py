@@ -393,3 +393,20 @@ def test_open_items_kept_without_answers_and_removed_only_when_rejected(tmp_path
     assert {(i["opened"], i["pl_line"], i["cost_center"], i["action"]) for i in r_jul["follow_ups"]} == {
         (P, "Recruiting", "HR", "HR keep action"),
     }
+
+def test_accepted_non_timing_blank_action_removes_open_item(tmp_path):
+    d, o = tmp_path / "d", tmp_path / "o"
+    sample(d)
+    run(d, o, P)
+    (d / "answers").mkdir()
+    _answer(o / "owners" / "HR.xlsx", {
+        "Recruiting": {"reason": "r1", "nature": "timing", "expected_month": "2026-07", "action": "Follow up", "accepted": "yes"}
+    }).save(d / "answers" / "HR.xlsx")
+    assert len(run(d, o, P)["follow_ups"]) == 1
+
+    # Now reclassify as accepted=yes, nature=permanent, blank action -> must remove open item
+    _answer(o / "owners" / "HR.xlsx", {
+        "Recruiting": {"reason": "r2", "nature": "permanent", "expected_month": "", "action": "", "accepted": "yes"}
+    }).save(d / "answers" / "HR.xlsx")
+    r = run(d, o, P)
+    assert r["follow_ups"] == []
