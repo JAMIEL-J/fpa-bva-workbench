@@ -103,9 +103,20 @@ def compute_prompts(act, A, B, amap, period, amt):
 
 
 def missing_outlook_months(fc, bud, fy, elapsed):
+    """Return sorted future FY months missing any budgeted (account, cost_center) row.
+
+    Real zeros must be supplied as explicit 0 rows.
+    """
     source_rows = fc or bud
-    present = {r["period"] for r in source_rows}
-    return [m for m in fy[elapsed:] if m not in present]
+    expected_keys = {(r["account"], r["cost_center"]) for r in bud}
+    present = {(r["period"], r["account"], r["cost_center"]) for r in source_rows}
+    if not expected_keys:
+        present_periods = {r["period"] for r in source_rows}
+        return [m for m in fy[elapsed:] if m not in present_periods]
+    return [
+        m for m in fy[elapsed:]
+        if any((m, acct, cc) not in present for acct, cc in expected_keys)
+    ]
 
 
 def compute_brief(A, B, fc, bud, fy, elapsed, amap, kind, flagged, answers, prompts):
@@ -114,7 +125,7 @@ def compute_brief(A, B, fc, bud, fy, elapsed, amap, kind, flagged, answers, prom
     source_name = "forecast" if fc else "budget"
     if missing:
         outlook = None
-        outlook_basis = f"Blocked: missing {source_name} months ({', '.join(missing)})"
+        outlook_basis = f"Blocked: incomplete {source_name} coverage for months ({', '.join(missing)})"
     else:
         rest = profit_for(total_by_key(fc or bud, remaining, amap), kind)
         adj = D0

@@ -367,7 +367,8 @@ def create_app(work_dir=None):
 
     def _execute_and_render(form, inputs_dir, outputs_dir, period, amt, pct, fy_start, notice=None):
         outputs_dir.mkdir(parents=True, exist_ok=True)
-        result = bva.run(inputs_dir, outputs_dir, period, amt=amt, pct=pct, fy_start=fy_start)
+        work_root = Path(form["work_dir"]).resolve()
+        result = bva.run(inputs_dir, outputs_dir, period, amt=amt, pct=pct, fy_start=fy_start, state_dir=work_root)
         result = _normalize_result(result, outputs_dir, period)
 
         rf = Path(result["review_file"])

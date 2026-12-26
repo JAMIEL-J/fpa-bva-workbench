@@ -254,3 +254,15 @@ def test_incomplete_fy_outlook_is_draft_and_blocked(tmp_path):
     assert r["brief"]["outlook"] is None
     brief_sheet = load_workbook(o / f"review_{P}.xlsx")["Brief"]
     assert str(brief_sheet["C1"].value).startswith("DRAFT")
+
+def test_outlook_blocks_when_budgeted_line_missing_future_month(tmp_path):
+    d, o = tmp_path / "d", tmp_path / "o"
+    sample(d)
+    # Plant just ONE row worth 1 for each remaining month (missing 5000/TECH, 6000/TECH, 6100/HR)
+    rem = [f"2026-{m:02d}" for m in range(7, 13)] + [f"2027-{m:02d}" for m in range(1, 4)]
+    with (d / "budget.csv").open("a", newline="") as f:
+        csv.writer(f).writerows([[m, "4000", "SALES", 1] for m in rem])
+    r = run(d, o, P)
+    assert any("outlook" in p.lower() for p in r["problems"])
+    assert r["status"].startswith("DRAFT")
+    assert r["brief"]["outlook"] is None

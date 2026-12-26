@@ -180,3 +180,73 @@ def test_dropzone_non_canonical_files_require_confirmation(client):
     assert "June_2026_GL.csv" in body
     assert "Checks passed" not in body
     assert "Close Package" not in body
+
+
+def test_follow_ups_persist_across_periods_and_survive_reset(client, tmp_path):
+    token = _csrf(client)
+    # 1. Run June
+    resp = client.post("/run", data=_sample_upload_data(period="2026-06", csrf_token=token), content_type="multipart/form-data")
+    assert resp.status_code == 200
+
+    # 2. Fill HR.xlsx with accepted timing follow-up and re-run June
+    hr_path = tmp_path / "work" / "2026-06" / "outputs" / "owners" / "HR.xlsx"
+    wb = load_workbook(hr_path)
+    ws = wb.active
+    head = [c.value for c in ws[1]]
+    vals = {
+        "reason": "Agency ramp",
+        "nature": "timing",
+        "expected_month": "2026-07",
+        "action": "June web follow-up",
+        "accepted": "yes",
+    }
+    for k, v in vals.items():
+        ws.cell(2, head.index(k) + 1, v)
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    resp = client.post(
+        "/run",
+        data={
+            "csrf_token": token,
+            "period": "2026-06",
+            "amount": "10000",
+            "percent": "10",
+            "fy_start": "4",
+            "answers": (buf, "HR.xlsx"),
+        },
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 200
+    assert "June web follow-up" in resp.get_data(as_text=True)
+
+    # 3. Reset June — open items must survive outside the period folder
+    reset_resp = client.post("/reset", data={"csrf_token": token, "period": "2026-06"})
+    assert reset_resp.status_code == 200
+    assert not (tmp_path / "work" / "2026-06").exists()
+
+    # 4. Run July in the web app and verify June's follow-up carries over
+    july_actuals = (SAMPLE_DIR / "actuals.csv").read_bytes() + b"2026-07,4000,SALES,,500000\n"
+    july_budget = (SAMPLE_DIR / "budget.csv").read_bytes() + b"2026-07,4000,SALES,500000\n"
+    july_tb = (SAMPLE_DIR / "trial_balance.csv").read_bytes() + b"2026-07,4000,500000\n"
+    resp_jul = client.post(
+        "/run",
+        data={
+            "csrf_token": token,
+            "period": "2026-07",
+            "amount": "10000",
+            "percent": "10",
+            "fy_start": "4",
+            "actuals": (io.BytesIO(july_actuals), "actuals.csv"),
+            "budget": (io.BytesIO(july_budget), "budget.csv"),
+            "mapping": (io.BytesIO((SAMPLE_DIR / "mapping.csv").read_bytes()), "mapping.csv"),
+            "owners": (io.BytesIO((SAMPLE_DIR / "owners.csv").read_bytes()), "owners.csv"),
+            "trial_balance": (io.BytesIO(july_tb), "trial_balance.csv"),
+        },
+        content_type="multipart/form-data",
+    )
+    assert resp_jul.status_code == 200
+    assert "June web follow-up" in resp_jul.get_data(as_text=True)
+    jul_wb = load_workbook(tmp_path / "work" / "2026-07" / "outputs" / "review_2026-07.xlsx")
+    fu_rows = list(jul_wb["Follow-ups"].iter_rows(min_row=2, values_only=True))
+    assert any(r[4] == "June web follow-up" for r in fu_rows)
