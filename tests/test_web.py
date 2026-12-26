@@ -54,19 +54,29 @@ def test_index_renders_title_and_form(client):
 
 def test_run_renders_checks_and_all_tabs(client):
     token = _csrf(client)
+    data = _sample_upload_data(csrf_token=token)
+    data["budget_total"] = "8190000"
     resp = client.post(
         "/run",
-        data=_sample_upload_data(csrf_token=token),
+        data=data,
         content_type="multipart/form-data",
     )
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
-    # sample_data has no Jul-Mar budget, so outlook is blocked and run is marked DRAFT
-    assert "DRAFT" in body
-    assert "Incomplete full-year outlook" in body
+    assert "Checks passed" in body
     for tab in ("Brief", "P&amp;L", "Variances", "Prompts", "Follow-ups", "Run log"):
         assert tab in body
     assert "Traceback" not in body
+
+
+def test_load_sample_shows_checks_passed(client):
+    token = _csrf(client)
+    resp = client.post("/load-sample", data={"csrf_token": token})
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert "Checks passed" in body
+    assert "DRAFT" not in body
+    assert "4,520,000.00" in body
 
 
 def test_download_review_returns_valid_xlsx(client):
@@ -253,12 +263,7 @@ def test_follow_ups_persist_across_periods_and_survive_reset(client, tmp_path):
 
 
 def _full_year_budget_bytes():
-    rem = [f"2026-{m:02d}" for m in range(7, 13)] + [f"2027-{m:02d}" for m in range(1, 4)]
-    extra = "".join(
-        f"{m},4000,SALES,500000\n{m},5000,TECH,80000\n{m},6000,TECH,20000\n{m},6100,HR,30000\n"
-        for m in rem
-    ).encode()
-    return (SAMPLE_DIR / "budget.csv").read_bytes() + extra
+    return (SAMPLE_DIR / "budget.csv").read_bytes()
 
 
 def test_web_valid_control_totals_pass_and_persist(client):

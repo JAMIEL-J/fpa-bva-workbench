@@ -26,7 +26,7 @@ import bva
 PERIOD_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 DEFAULT_WORK_DIR = Path(__file__).resolve().parent / "work"
 SAMPLE_DATA_DIR = Path(__file__).resolve().parent / "sample_data"
-SAMPLE_BUDGET_TOTAL = "2520000"
+SAMPLE_BUDGET_TOTAL = "8190000"
 DEFAULT_SETTINGS = {
     "period": "2026-06",
     "amount": "10000",
