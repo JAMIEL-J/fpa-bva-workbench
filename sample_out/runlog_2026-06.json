@@ -1,0 +1,19 @@
+{
+  "run_time": "2026-12-26T05:18:13",
+  "version": "0.1",
+  "period": "2026-06",
+  "amount_limit": "10000",
+  "percent_limit": "10",
+  "fy_start_month": 4,
+  "actual_rows": 15,
+  "budget_rows": 16,
+  "files": {
+    "actuals.csv": "eaf5ead58948c12e2f7fa7710432af9695d13504cc85a772f32466d59f3e42f5",
+    "budget.csv": "07af05e89f034840773a5e3c20576b4280289a5d418a259fc028096f068df6ca",
+    "mapping.csv": "740810ca494f81183fff4646e32048764b3369bfd56bd0d0c39bc1b67f5b677c",
+    "owners.csv": "27e34ccf73c823d28d8ead9cd8423fdd51acf355603c86edec57c8c555b31111",
+    "trial_balance.csv": "271b77e6304ced57ab44cf68bda304d6b7b81c3ad89078b4fac99a90d0a5c088"
+  },
+  "failed_checks": [],
+  "unmatched_answers": []
+}

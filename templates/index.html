@@ -1,0 +1,634 @@
+{% extends "base.html" %}
+{% block title %}Monthly Variance Review &mdash; Analyst Screen{% endblock %}
+
+{% block content %}
+{% if error %}
+  <div class="banner banner-error" role="alert">
+    <strong>Run stopped:</strong> {{ error }}
+  </div>
+{% endif %}
+
+{% if notice %}
+  <div class="banner banner-ok" role="status">
+    {{ notice }}
+  </div>
+{% endif %}
+
+{# Single clean close-control bar + dropzone upload #}
+<section class="panel">
+  <form method="post" action="{{ url_for('run_review') }}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="panel-header">
+      <h2>Close Inputs &amp; Parameters</h2>
+      <div class="header-actions">
+        {% if sample_available %}
+          <button type="submit" class="btn btn-secondary btn-sm" formaction="{{ url_for('load_sample') }}" formnovalidate>Load Sample (2026-06)</button>
+        {% endif %}
+        {% if saved_csvs or result %}
+          <button type="submit" class="btn btn-danger-ghost btn-sm" formaction="{{ url_for('reset_period') }}" formnovalidate onclick="return confirm('Clear saved files and results for {{ form.period }} and start fresh?');">Reset Period</button>
+        {% endif %}
+        <button type="submit" class="btn btn-primary btn-sm">Run Review</button>
+      </div>
+    </div>
+
+    <div class="panel-body">
+      <div class="toolbar-row">
+        <div class="field-inline">
+          <label for="period">Close Period</label>
+          <input type="text" id="period" name="period" value="{{ form.period }}" pattern="\d{4}-(0[1-9]|1[0-2])" placeholder="YYYY-MM" style="width:92px;" required>
+        </div>
+        <div class="field-inline">
+          <label for="amount">Materiality ($)</label>
+          <input type="text" id="amount" name="amount" value="{{ form.amount }}" style="width:96px;" required>
+        </div>
+        <div class="field-inline">
+          <label for="percent">Materiality (%)</label>
+          <input type="text" id="percent" name="percent" value="{{ form.percent }}" style="width:68px;" required>
+        </div>
+        <div class="field-inline">
+          <label for="fy_start">FY Start Month</label>
+          <input type="number" id="fy_start" name="fy_start" min="1" max="12" value="{{ form.fy_start }}" style="width:60px;" required>
+        </div>
+      </div>
+
+      <div class="upload-grid">
+        <label class="dropzone" for="csv_files" id="dropzone">
+          <div class="dropzone-title">Drop close CSVs here or click to select</div>
+          <div class="dropzone-sub">Any filename works &mdash; files are auto-matched by name <strong>or</strong> column headers (actuals, budget, mapping, owners, trial balance, optional forecast).</div>
+          <input type="file" id="csv_files" name="csv_files" accept=".csv" multiple class="dropzone-input">
+          <div id="picked-list" class="picked-list"></div>
+        </label>
+
+        <div class="file-status-box">
+          <div class="box-label">Saved for {{ form.period }}</div>
+          <div class="file-pills">
+            {% for key, label, required in csv_fields %}
+              <div class="file-pill {% if key in saved_csvs %}pill-ok{% elif required %}pill-req{% else %}pill-opt{% endif %}"
+                   title="{{ csv_guide[key].columns }}">
+                <span class="pill-dot"></span>
+                <span>{{ label }}</span>
+                <span class="pill-state">
+                  {% if key in saved_csvs %}Saved{% elif required %}Required{% else %}Optional{% endif %}
+                </span>
+              </div>
+            {% endfor %}
+          </div>
+          {% if saved_answers %}
+            <div class="box-meta">{{ saved_answers|length }} owner reply file(s) loaded</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="sub-toggles">
+        <details class="mini-details">
+          <summary>Replace individual file</summary>
+          <div class="mini-body">
+            <div class="replace-grid">
+              {% for key, label, required in csv_fields %}
+                <div class="field">
+                  <label for="file_{{ key }}">{{ label }}{% if not required %} (opt){% endif %}</label>
+                  <input type="file" id="file_{{ key }}" name="{{ key }}" accept=".csv">
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+        </details>
+
+        <details class="mini-details">
+          <summary>CSV column format</summary>
+          <div class="mini-body">
+            <table class="data-table">
+              <thead>
+                <tr><th>File</th><th>Columns</th><th>Example row</th></tr>
+              </thead>
+              <tbody>
+                {% for key, label, _ in csv_fields %}
+                  <tr>
+                    <td style="white-space:nowrap;"><strong>{{ label }}</strong></td>
+                    <td class="mono">{{ csv_guide[key].columns }}</td>
+                    <td class="mono">{{ csv_guide[key].example }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+            <div class="panel-hint" style="margin-top:6px;">
+              Period is always <code>YYYY-MM</code>. Revenue &amp; costs are positive; credits are negative (max 2 decimals).
+            </div>
+          </div>
+        </details>
+
+        <details class="mini-details">
+          <summary>Working folder</summary>
+          <div class="mini-body">
+            <div class="field">
+              <label for="work_dir">Local folder where period inputs &amp; outputs are saved</label>
+              <input type="text" id="work_dir" name="work_dir" value="{{ form.work_dir }}" style="width:100%;">
+            </div>
+          </div>
+        </details>
+      </div>
+    </div>
+  </form>
+</section>
+
+{% if pending_files %}
+  <section class="panel" style="border-left: 4px solid #b45309;">
+    <div class="panel-header">
+      <h2>Confirm Uploaded Files Before Running &mdash; {{ form.period }}</h2>
+    </div>
+    <div class="panel-body">
+      <p class="panel-hint" style="margin-top:0;">
+        Actuals, budget, and forecast share columns, so please confirm which file belongs to each role before running.
+      </p>
+      <form method="post" action="{{ url_for('confirm_upload') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="work_dir" value="{{ form.work_dir }}">
+        <input type="hidden" name="period" value="{{ form.period }}">
+        <input type="hidden" name="amount" value="{{ form.amount }}">
+        <input type="hidden" name="percent" value="{{ form.percent }}">
+        <input type="hidden" name="fy_start" value="{{ form.fy_start }}">
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Uploaded filename</th><th>Assign to dataset</th></tr>
+            </thead>
+            <tbody>
+              {% for pf in pending_files %}
+                <tr>
+                  <td class="mono">
+                    {{ pf.original }}
+                    <input type="hidden" name="staged_name" value="{{ pf.staged }}">
+                  </td>
+                  <td>
+                    <select name="slot" required>
+                      <option value="">-- Ignore --</option>
+                      {% for key, label, _ in csv_fields %}
+                        <option value="{{ key }}" {% if pf.guess == key %}selected{% endif %}>{{ label }}</option>
+                      {% endfor %}
+                    </select>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div style="margin-top:10px;">
+          <button type="submit" class="btn btn-primary btn-sm">Confirm &amp; Run Review</button>
+        </div>
+      </form>
+    </div>
+  </section>
+{% endif %}
+
+{% if result %}
+  {# Check status strip — crisp, compact #}
+  <section class="check-strip {% if result.problems %}strip-draft{% else %}strip-ok{% endif %}">
+    <div class="strip-head">
+      {% if result.problems %}
+        <strong>DRAFT &mdash; {{ result.problems|length }} check(s) failed for {{ result.period }}</strong>
+      {% else %}
+        <strong>Checks passed &mdash; {{ result.period }}</strong>
+        <span class="strip-meta">Mapping, owners, and close-month trial balance tied.</span>
+      {% endif %}
+      <span class="strip-counts">
+        {{ result.flagged|length }} variances &middot;
+        {{ result.prompts|length }} prompts &middot;
+        {{ result.follow_ups|length }} follow-ups
+      </span>
+    </div>
+    {% if result.problems %}
+      <ul class="check-list">
+        {% for p in result.problems %}<li>{{ p }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+    {% if result.unmatched %}
+      <div class="strip-sub"><strong>Unmatched owner answers:</strong> {{ result.unmatched | join('; ') }}</div>
+    {% endif %}
+    {% if result.missing_owners %}
+      <div class="strip-sub">
+        <strong>Awaiting owner replies:</strong>
+        {% for m in result.missing_owners %}<span class="badge badge-warn">{{ m }}</span>{% endfor %}
+      </div>
+    {% endif %}
+  </section>
+
+  {# Main Results Panel with Downloads & Owner Reply upload in the header #}
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Close Package &mdash; {{ result.period }}</h2>
+      <div class="header-actions">
+        {% if result.owner_files %}
+          <a class="btn btn-secondary btn-sm" href="{{ url_for('download_owners', period=result.period) }}">Owner Files (.zip &middot; {{ result.owner_files|length }})</a>
+        {% endif %}
+        <a class="btn btn-primary btn-sm" href="{{ url_for('download_review', period=result.period) }}">Download review_{{ result.period }}.xlsx</a>
+      </div>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="brief" role="tab" aria-selected="true">Brief</button>
+      <button type="button" class="tab-btn" data-tab="pl" role="tab" aria-selected="false">P&amp;L</button>
+      <button type="button" class="tab-btn" data-tab="variances" role="tab" aria-selected="false">Variances ({{ result.flagged|length }})</button>
+      <button type="button" class="tab-btn" data-tab="prompts" role="tab" aria-selected="false">Prompts ({{ result.prompts|length }})</button>
+      <button type="button" class="tab-btn" data-tab="followups" role="tab" aria-selected="false">Follow-ups ({{ result.follow_ups|length }})</button>
+      <button type="button" class="tab-btn tab-excel" data-tab="excel" role="tab" aria-selected="false">Excel Preview ({{ excel_sheets|length }})</button>
+      <button type="button" class="tab-btn" data-tab="owners" role="tab" aria-selected="false">Owner Replies</button>
+      <button type="button" class="tab-btn" data-tab="runlog" role="tab" aria-selected="false">Run log</button>
+    </div>
+
+    {# Brief #}
+    <div id="tab-brief" class="tab-panel active" role="tabpanel">
+      {% set brief = result.brief %}
+      {% if brief is mapping %}
+        <div class="kv-grid">
+          <div class="kv-card">
+            <div class="kv-label">Month Operating Profit (Actual / Budget)</div>
+            <div class="kv-value">{{ brief.month_actual | fmt_money }} / {{ brief.month_budget | fmt_money }}</div>
+          </div>
+          <div class="kv-card">
+            <div class="kv-label">YTD Operating Profit (Actual / Budget)</div>
+            <div class="kv-value">{{ brief.ytd_actual | fmt_money }} / {{ brief.ytd_budget | fmt_money }}</div>
+          </div>
+          {% if brief.outlook is not none %}
+            <div class="kv-card">
+              <div class="kv-label">Full-Year Outlook</div>
+              <div class="kv-value">{{ brief.outlook | fmt_money }}</div>
+              {% if brief.outlook_basis %}<div class="panel-hint">{{ brief.outlook_basis }}</div>{% endif %}
+            </div>
+          {% else %}
+            <div class="kv-card" style="border-color:#f0d399; background:#fef7e6;">
+              <div class="kv-label">Full-Year Outlook</div>
+              <div class="kv-value" style="font-size:13px; color:#8a5300;">Blocked (DRAFT)</div>
+              {% if brief.outlook_basis %}<div class="panel-hint">{{ brief.outlook_basis }}</div>{% endif %}
+            </div>
+          {% endif %}
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Top driver</th>
+                <th>Cost center</th>
+                <th class="num">Profit effect</th>
+                <th>Owner</th>
+                <th>Reason</th>
+                <th>Check note</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for d in brief.top_drivers or [] %}
+                <tr>
+                  <td>{{ d.pl_line }}</td>
+                  <td>{{ d.cost_center }}</td>
+                  <td class="num {% if d.effect < 0 %}neg{% endif %}">{{ d.effect | fmt_money }}</td>
+                  <td>{{ d.owner }}</td>
+                  <td>{{ d.reason }}</td>
+                  <td>{% if d.warning %}<span class="badge badge-warn">{{ d.warning }}</span>{% endif %}</td>
+                </tr>
+              {% else %}
+                <tr><td colspan="6" class="empty-note">No flagged drivers for this period.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="empty-note">No brief data returned.</p>
+      {% endif %}
+    </div>
+
+    {# P&L #}
+    <div id="tab-pl" class="tab-panel" role="tabpanel">
+      {% if result.pl_rows %}
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>View</th>
+                <th>P&amp;L line</th>
+                <th>Type</th>
+                <th class="num">Actual</th>
+                <th class="num">Budget</th>
+                <th class="num">Var vs Budget</th>
+                <th class="num">Var vs Forecast</th>
+                <th class="num">Prior Year</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in result.pl_rows %}
+                {% set line_name = r.pl_line or "" %}
+                <tr class="{% if line_name == 'Operating profit' %}row-total{% elif line_name in ('Gross profit', 'Gross margin %') %}row-subtotal{% endif %}">
+                  <td>{{ r.view }}</td>
+                  <td>{{ line_name }}</td>
+                  <td>{{ r.type }}</td>
+                  <td class="num">{{ r.actual | fmt_cell }}</td>
+                  <td class="num">{{ r.budget | fmt_cell }}</td>
+                  <td class="num">{{ r.var_budget | fmt_cell }}</td>
+                  <td class="num">{{ r.var_forecast | fmt_cell }}</td>
+                  <td class="num">{{ r.prior_year | fmt_cell }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="empty-note">No P&amp;L rows available.</p>
+      {% endif %}
+    </div>
+
+    {# Variances #}
+    <div id="tab-variances" class="tab-panel" role="tabpanel">
+      {% if result.flagged %}
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>P&amp;L line</th>
+                <th>Cost center</th>
+                <th>View</th>
+                <th class="num">Actual</th>
+                <th class="num">Budget</th>
+                <th class="num">Variance</th>
+                <th class="num">Profit effect</th>
+                <th>Owner</th>
+                <th>Status</th>
+                <th>Reason</th>
+                <th>Nature</th>
+                <th>Accepted</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for f in result.flagged %}
+                {% set ans = result.answers.get((f.pl_line, f.cost_center), {}) if result.answers is mapping else {} %}
+                <tr>
+                  <td>{{ f.pl_line }}</td>
+                  <td>{{ f.cost_center }}</td>
+                  <td>{{ f.view }}</td>
+                  <td class="num">{{ f.actual | fmt_money }}</td>
+                  <td class="num">{{ f.budget | fmt_money }}</td>
+                  <td class="num">{{ (f.actual - f.budget) | fmt_money }}</td>
+                  <td class="num {% if f.effect < 0 %}neg{% endif %}">{{ f.effect | fmt_money }}</td>
+                  <td>{{ f.owner }}</td>
+                  <td>
+                    {% if ans and ans.get('reason') %}
+                      <span class="badge badge-ok">Answered</span>
+                    {% else %}
+                      <span class="badge badge-warn">Awaiting</span>
+                    {% endif %}
+                  </td>
+                  <td>{{ ans.get('reason', '') if ans else '' }}</td>
+                  <td>{{ ans.get('nature', '') if ans else '' }}</td>
+                  <td>{{ ans.get('accepted', '') if ans else '' }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="empty-note">No variances met both materiality thresholds.</p>
+      {% endif %}
+    </div>
+
+    {# Prompts #}
+    <div id="tab-prompts" class="tab-panel" role="tabpanel">
+      {% if result.prompts %}
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Prompt</th>
+                <th>Account / P&amp;L line</th>
+                <th>Cost center</th>
+                <th>Vendor</th>
+                <th class="num">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for p in result.prompts %}
+                <tr>
+                  <td><span class="badge badge-warn">{{ p[0] }}</span></td>
+                  <td>{{ p[1] }}</td>
+                  <td>{{ p[2] }}</td>
+                  <td>{{ p[3] }}</td>
+                  <td class="num">{{ p[4] | fmt_money }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="empty-note">No investigation prompts raised for this period.</p>
+      {% endif %}
+    </div>
+
+    {# Follow-ups #}
+    <div id="tab-followups" class="tab-panel" role="tabpanel">
+      {% if result.follow_ups %}
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Opened</th>
+                <th>P&amp;L line</th>
+                <th>Cost center</th>
+                <th>Expected month</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in result.follow_ups %}
+                <tr>
+                  <td>{{ item.opened }}</td>
+                  <td>{{ item.pl_line }}</td>
+                  <td>{{ item.cost_center }}</td>
+                  <td>{{ item.expected_month }}</td>
+                  <td>{{ item.action }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="empty-note">No open follow-ups recorded.</p>
+      {% endif %}
+    </div>
+
+    {# Excel Preview #}
+    <div id="tab-excel" class="tab-panel" role="tabpanel">
+      {% if excel_sheets %}
+        <div class="excel-shell">
+          <div class="excel-toolbar">
+            <span><strong>review_{{ result.period }}.xlsx</strong> &middot; Read-only sheet preview (formulas shown as stored)</span>
+            <a class="btn btn-secondary btn-sm" href="{{ url_for('download_review', period=result.period) }}">Download .xlsx</a>
+          </div>
+          {% for sheet in excel_sheets %}
+            <div class="excel-sheet {% if loop.first %}active{% endif %}" data-sheet-panel="{{ loop.index0 }}">
+              {% if sheet.truncated %}
+                <div class="excel-trunc">Showing first {{ sheet.max_rows }} rows. Download the workbook for all rows.</div>
+              {% endif %}
+              <div class="excel-grid-wrap">
+                <table class="excel-grid">
+                  <thead>
+                    <tr>
+                      <th class="xl-corner"></th>
+                      {% for col in sheet.cols %}<th class="xl-col">{{ col }}</th>{% endfor %}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for row in sheet.rows %}
+                      <tr class="{% if row.num == 1 %}xl-header-row{% endif %}">
+                        <th class="xl-row">{{ row.num }}</th>
+                        {% for cell in row.cells %}
+                          <td class="{% if cell.is_num %}num{% endif %} {% if cell.is_neg %}neg{% endif %} {% if cell.is_formula %}xl-formula{% endif %}">{{ cell.text }}</td>
+                        {% endfor %}
+                      </tr>
+                    {% else %}
+                      <tr><td class="empty-note" colspan="{{ (sheet.cols|length) + 1 }}">Empty sheet</td></tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          {% endfor %}
+          <div class="excel-sheet-bar" role="tablist" aria-label="Workbook sheets">
+            {% for sheet in excel_sheets %}
+              <button type="button" class="xl-tab {% if loop.first %}active{% endif %}" data-sheet-btn="{{ loop.index0 }}">{{ sheet.name }}</button>
+            {% endfor %}
+          </div>
+        </div>
+      {% else %}
+        <p class="empty-note">No workbook preview available.</p>
+      {% endif %}
+    </div>
+
+    {# Owner Replies #}
+    <div id="tab-owners" class="tab-panel" role="tabpanel">
+      <div class="owners-split">
+        <div>
+          <div class="box-label">Generated owner templates ({{ result.owner_files|length }})</div>
+          {% if result.owner_files %}
+            <div class="owner-links" style="margin-top:6px;">
+              {% for fname in result.owner_files %}
+                <a class="owner-chip" href="{{ url_for('preview_owner', period=result.period, filename=fname) }}" target="_blank" rel="noopener">{{ fname }} (preview)</a>
+              {% endfor %}
+            </div>
+            <div style="margin-top:10px;">
+              <a class="btn btn-secondary btn-sm" href="{{ url_for('download_owners', period=result.period) }}">Download All as .zip</a>
+            </div>
+          {% else %}
+            <p class="empty-note">No owner files generated for this period.</p>
+          {% endif %}
+        </div>
+
+        <form class="reply-upload-box" method="post" action="{{ url_for('run_review') }}" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="box-label">Upload returned owner Excel files (.xlsx)</div>
+          <input type="hidden" name="work_dir" value="{{ form.work_dir }}">
+          <input type="hidden" name="period" value="{{ form.period }}">
+          <input type="hidden" name="amount" value="{{ form.amount }}">
+          <input type="hidden" name="percent" value="{{ form.percent }}">
+          <input type="hidden" name="fy_start" value="{{ form.fy_start }}">
+          <input type="file" name="answers" accept=".xlsx" multiple required>
+          <button type="submit" class="btn btn-primary btn-sm">Upload &amp; Re-run Review</button>
+        </form>
+      </div>
+    </div>
+
+    {# Run log #}
+    <div id="tab-runlog" class="tab-panel" role="tabpanel">
+      {% if result.runlog is mapping %}
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Field</th><th>Value</th></tr>
+            </thead>
+            <tbody>
+              {% for k, v in result.runlog.items() %}
+                <tr>
+                  <td style="white-space: nowrap; font-weight: 600;">{{ k }}</td>
+                  <td class="mono">
+                    {% if v is mapping %}
+                      {% for fk, fv in v.items() %}<div>{{ fk }}: {{ fv }}</div>{% else %}&mdash;{% endfor %}
+                    {% elif v is sequence and v is not string %}
+                      {% for item in v %}<div>{{ item }}</div>{% else %}&mdash;{% endfor %}
+                    {% else %}
+                      {{ v }}
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="empty-note">No run log returned.</p>
+      {% endif %}
+    </div>
+  </section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var buttons = document.querySelectorAll('.tab-btn');
+  var panels = document.querySelectorAll('.tab-panel');
+  buttons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var target = btn.getAttribute('data-tab');
+      buttons.forEach(function (b) {
+        var active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      panels.forEach(function (p) {
+        p.classList.toggle('active', p.id === 'tab-' + target);
+      });
+    });
+  });
+
+  var xlBtns = document.querySelectorAll('[data-sheet-btn]');
+  var xlPanels = document.querySelectorAll('[data-sheet-panel]');
+  xlBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var idx = btn.getAttribute('data-sheet-btn');
+      xlBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
+      xlPanels.forEach(function (p) {
+        p.classList.toggle('active', p.getAttribute('data-sheet-panel') === idx);
+      });
+    });
+  });
+
+  // Multi-file dropzone feedback
+  var input = document.getElementById('csv_files');
+  var picked = document.getElementById('picked-list');
+  var dz = document.getElementById('dropzone');
+  function showFiles(fileList) {
+    if (!picked) return;
+    picked.innerHTML = '';
+    for (var i = 0; i < fileList.length; i++) {
+      var tag = document.createElement('span');
+      tag.className = 'picked-tag';
+      tag.textContent = fileList[i].name;
+      picked.appendChild(tag);
+    }
+  }
+  if (input) {
+    input.addEventListener('change', function () { showFiles(input.files); });
+  }
+  if (dz && input) {
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('drag-over'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+      dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('drag-over'); });
+    });
+    dz.addEventListener('drop', function (e) {
+      if (e.dataTransfer && e.dataTransfer.files.length) {
+        input.files = e.dataTransfer.files;
+        showFiles(input.files);
+      }
+    });
+  }
+})();
+</script>
+{% endblock %}

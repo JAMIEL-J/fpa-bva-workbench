@@ -1,0 +1,8 @@
+account,pl_line,type
+4010,Product Revenue,revenue
+4020,Service & Other Revenue,revenue
+5010,Product Cost of Revenue,cogs
+5020,Service & Other Cost of Revenue,cogs
+6100,Research & Development,opex
+6200,Sales & Marketing,opex
+6300,General & Administrative,opex

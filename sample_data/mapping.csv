@@ -1,0 +1,5 @@
+account,pl_line,type
+4000,Sales,revenue
+5000,Hosting,cogs
+6000,Software,opex
+6100,Recruiting,opex

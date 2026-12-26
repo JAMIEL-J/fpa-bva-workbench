@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} &mdash; Excel Preview{% endblock %}
+{% block header_badge %}<span class="badge badge-info">PREVIEW &middot; {{ period }}</span>{% endblock %}
+
+{% block content %}
+<section class="panel">
+  <div class="panel-header">
+    <h2>Owner Workbook Preview: {{ title }} ({{ period }})</h2>
+    <a class="btn btn-secondary btn-sm" href="{{ url_for('index') }}">Back to Analyst Screen</a>
+  </div>
+  <div class="panel-body">
+    <div class="excel-shell">
+      <div class="excel-toolbar">
+        <span><strong>{{ title }}</strong> &middot; Read-only preview of the Excel file sent to this cost center owner</span>
+        <span class="panel-hint">Close tab to return to your run</span>
+      </div>
+      {% for sheet in sheets %}
+        <div class="excel-sheet {% if loop.first %}active{% endif %}" data-sheet-panel="{{ loop.index0 }}">
+          <div class="excel-grid-wrap">
+            <table class="excel-grid">
+              <thead>
+                <tr>
+                  <th class="xl-corner"></th>
+                  {% for col in sheet.cols %}
+                    <th class="xl-col">{{ col }}</th>
+                  {% endfor %}
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in sheet.rows %}
+                  <tr class="{% if row.num == 1 %}xl-header-row{% endif %}">
+                    <th class="xl-row">{{ row.num }}</th>
+                    {% for cell in row.cells %}
+                      <td class="{% if cell.is_num %}num{% endif %} {% if cell.is_neg %}neg{% endif %} {% if cell.is_formula %}xl-formula{% endif %}">{{ cell.text }}</td>
+                    {% endfor %}
+                  </tr>
+                {% else %}
+                  <tr><td class="empty-note" colspan="{{ (sheet.cols|length) + 1 }}">Empty sheet</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      {% endfor %}
+      <div class="excel-sheet-bar">
+        {% for sheet in sheets %}
+          <button type="button" class="xl-tab {% if loop.first %}active{% endif %}" data-sheet-btn="{{ loop.index0 }}">{{ sheet.name }}</button>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var xlBtns = document.querySelectorAll('[data-sheet-btn]');
+  var xlPanels = document.querySelectorAll('[data-sheet-panel]');
+  xlBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var idx = btn.getAttribute('data-sheet-btn');
+      xlBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
+      xlPanels.forEach(function (p) {
+        p.classList.toggle('active', p.getAttribute('data-sheet-panel') === idx);
+      });
+    });
+  });
+})();
+</script>
+{% endblock %}
