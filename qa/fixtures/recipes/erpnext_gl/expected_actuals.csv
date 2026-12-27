@@ -1,0 +1,8 @@
+period,account,cost_center,vendor,amount
+2026-06,4000,SALES,Kaveri Retail Pvt Ltd,560000.00
+2026-06,4000,SALES,Kaveri Retail Pvt Ltd,-25000.00
+2026-06,5000,TECH,Deccan Cloud Services,85000.00
+2026-06,6000,TECH,Sahyadri Office Systems,20000.00
+2026-06,6000,TECH,Sahyadri Office Systems,-1200.00
+2026-06,6100,HR,Narmada Talent Partners,90000.00
+2026-06,6100,HR,Narmada Talent Partners,12500.50

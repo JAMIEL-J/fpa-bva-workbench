@@ -1,0 +1,11 @@
+Posting Date,Account,Debit (INR),Credit (INR),Voucher Type,Voucher No,Party,Cost Center,Remarks
+2026-06-01,4000 - Product Revenue - VSPL,0.00,"10,00,000.00",Opening Entry,OPN-2026-0001,,Sales - VSPL,Opening Balance
+2026-06-03,4000 - Product Revenue - VSPL,0.00,"5,60,000.00",Sales Invoice,SINV-2026-0041,Kaveri Retail Pvt Ltd,Sales - VSPL,June enterprise license
+2026-06-08,4000 - Product Revenue - VSPL,"25,000.00",0.00,Sales Invoice,SINV-2026-0042,Kaveri Retail Pvt Ltd,Sales - VSPL,Credit note - SLA rebate
+2026-06-10,5000 - Cloud Hosting - VSPL,"85,000.00",0.00,Purchase Invoice,PINV-2026-0118,Deccan Cloud Services,Tech - VSPL,Monthly compute
+2026-06-14,6000 - SaaS Tools - VSPL,"20,000.00",0.00,Purchase Invoice,PINV-2026-0124,Sahyadri Office Systems,Tech - VSPL,Monitoring seats
+2026-06-17,6000 - SaaS Tools - VSPL,0.00,"1,200.00",Journal Entry,JV-2026-0009,Sahyadri Office Systems,Tech - VSPL,Pro-rata refund
+2026-06-22,6100 - Recruiting - VSPL,"90,000.00",0.00,Purchase Invoice,PINV-2026-0131,Narmada Talent Partners,HR - VSPL,Engineering hiring fee
+2026-06-26,6100 - Recruiting - VSPL,"12,500.50",0.00,Purchase Invoice,PINV-2026-0135,Narmada Talent Partners,HR - VSPL,Background checks
+,Total,"2,32,500.50","15,61,200.00",,,,,
+,Closing (Opening + Movement),"2,32,500.50","15,61,200.00",,,,,

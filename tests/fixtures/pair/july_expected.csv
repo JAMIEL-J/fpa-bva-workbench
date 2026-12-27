@@ -1,0 +1,7 @@
+period,account,cost_center,vendor,amount
+2026-07,4000,SALES,Zenith Retail,300000.00
+2026-07,4000,SALES,Orion Foods,210000.00
+2026-07,5000,TECH,AWS,80000.00
+2026-07,6000,TECH,Datadog,21000.00
+2026-07,6100,HR,TalentBridge,28000.00
+2026-07,6200,HR,SkyTrips,15500.00

@@ -1,0 +1,29 @@
+{
+  "sheet": "Ledger",
+  "columns": {
+    "date": "Posting Date",
+    "account": "GL Account",
+    "cost_center": "Department",
+    "vendor": "Party Name",
+    "debit": "Debit (INR)",
+    "credit": "Credit (INR)"
+  },
+  "date_format": "%d-%m-%Y",
+  "account_code_delimiter": " - ",
+  "account_code_index": 0,
+  "cost_center_map": {
+    "Sales Dept": "SALES",
+    "Technology": "TECH",
+    "Human Resources": "HR"
+  },
+  "subtotal_prefixes": ["Total "],
+  "grand_total_labels": ["Grand Total"],
+  "footer_markers": ["*** End of report ***"],
+  "negative_parens": true,
+  "mapping_columns": {
+    "account": "account",
+    "type": "type"
+  },
+  "revenue_types": ["revenue"],
+  "output_columns": ["period", "account", "cost_center", "vendor", "amount"]
+}
